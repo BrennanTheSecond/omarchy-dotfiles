@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# monitor-flip (omarchy-dotfiles)
+# Swaps every "auto-left" <-> "auto-right" monitor position in
+# ~/.config/hypr/monitors.lua, then reloads Hyprland. Use it when a dock or
+# desk puts your external monitor(s) on the other side of the laptop.
+set -euo pipefail
+
+file="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.lua"
+
+notify() {
+  if command -v notify-send >/dev/null; then
+    notify-send -a "Monitor flip" "$1" "${2:-}"
+  fi
+  echo "$1${2:+: $2}"
+}
+
+if [[ ! -f $file ]]; then
+  notify "Nothing to flip" "$file not found"
+  exit 1
+fi
+
+if ! grep -qE '"auto-(left|right)"' "$file"; then
+  notify "Nothing to flip" "No monitor in monitors.lua uses position \"auto-left\" or \"auto-right\""
+  exit 1
+fi
+
+# Write in place so a symlinked monitors.lua stays a symlink.
+flipped="$(sed -E 's/"auto-left"/"@@MONITOR_FLIP@@"/g; s/"auto-right"/"auto-left"/g; s/"@@MONITOR_FLIP@@"/"auto-right"/g' "$file")"
+printf '%s\n' "$flipped" >"$file"
+
+hyprctl reload >/dev/null
+errors="$(hyprctl configerrors | sed '/^[[:space:]]*$/d')"
+if [[ -n $errors ]]; then
+  notify "Monitor flip: Hyprland config errors" "$errors"
+  exit 1
+fi
